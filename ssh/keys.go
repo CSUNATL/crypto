@@ -574,10 +574,17 @@ func (k *dsaPublicKey) Type() string {
 
 func checkDSAParams(param *dsa.Parameters) error {
 	// SSH specifies FIPS 186-2, which only provided a single size
-	// (1024 bits) DSA key. FIPS 186-3 allows for larger key
-	// sizes, which would confuse SSH.
-	if l := param.P.BitLen(); l != 1024 {
-		return fmt.Errorf("ssh: unsupported DSA key size %d", l)
+	// (1024 bits) DSA key. FIPS 186-3 allows for larger key sizes.
+	//
+	// CSUNATL fork: legacy HPE c7000 Onboard Administrators present 2048-bit
+	// DSA host keys, which upstream rejects. The ssh-dss signature format is
+	// fixed by RFC 4253 to SHA-1 with a 160-bit Q (a 40-byte r||s blob)
+	// regardless of P, so verification below remains correct; we only widen the
+	// accepted prime (P) sizes. The Q == 160 check is kept to bound work.
+	switch param.P.BitLen() {
+	case 1024, 2048, 3072:
+	default:
+		return fmt.Errorf("ssh: unsupported DSA key size %d", param.P.BitLen())
 	}
 
 	// FIPS 186-2 specifies that Q must be exactly 160 bits. We must enforce
